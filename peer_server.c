@@ -101,7 +101,7 @@ void run_peer_server(int listener_fd, int stop_fd)
 void handle_peer_request(int peer_fd)
 {
     char request[30];
-    char command[4], filename[25], extra;
+    char command[30], filename[25], extra;
     char header[64], data[4096];
     struct timeval timeout = {5, 0};
     size_t used = 0;
@@ -127,15 +127,22 @@ void handle_peer_request(int peer_fd)
         }
     }
 
+    request[used] = '\0';
+
+    /* Identificar o comando inteiro: GETfilename nao e um pedido GET. */
+    if (sscanf(request, "%29s", command) != 1 || strcmp(command, "GET") != 0) {
+        send_all(peer_fd, "ERR\n", 4);
+        return;
+    }
     if (used == 0 || request[used - 1] != '\n') {
         send_all(peer_fd, "RGT ERR\n", 8);
         return;
     }
-    request[used] = '\0';
 
-    if (!validate_protocol_message(request, used) ||
-        sscanf(request, "%3s %24s %c", command, filename, &extra) != 2 ||
-        strcmp(command, "GET") != 0 || !validate_filename(filename)) {
+    if (strncmp(request, "GET ", 4) != 0 ||
+        !validate_protocol_message(request, used) ||
+        sscanf(request + 4, "%24s %c", filename, &extra) != 1 ||
+        !validate_filename(filename)) {
         send_all(peer_fd, "RGT ERR\n", 8);
         return;
     }
